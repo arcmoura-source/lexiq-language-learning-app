@@ -1,7 +1,9 @@
 import { GoogleGenAI } from '@google/genai';
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '../firebase/config';
-import { getStoredGeminiApiKey, isCloudTtsAvailable } from './geminiTtsService';
+import {
+  getStoredGeminiApiKey,
+  isCloudTtsAvailable,
+  LEXI_API_BASE_URL,
+} from './geminiTtsService';
 
 export interface ChatMessage {
   id: string;
@@ -25,24 +27,24 @@ export async function sendFrenchChatMessage(
   userMessage: string,
   currentModuleTitle?: string
 ): Promise<ChatReply> {
-  if (isCloudTtsAvailable() && functions) {
-    const callChat = httpsCallable<
-      {
-        history: Array<{ role: 'user' | 'assistant'; frenchText: string }>;
-        userMessage: string;
-        currentModuleTitle?: string;
-      },
-      ChatReply
-    >(functions, 'frenchChat');
-    const res = await callChat({
-      history: history.slice(-10).map((m) => ({
-        role: m.role,
-        frenchText: m.frenchText,
-      })),
-      userMessage,
-      currentModuleTitle,
+  if (isCloudTtsAvailable()) {
+    const res = await fetch(`${LEXI_API_BASE_URL}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        history: history.slice(-10).map((m) => ({
+          role: m.role,
+          frenchText: m.frenchText,
+        })),
+        userMessage,
+        currentModuleTitle,
+      }),
     });
-    return res.data;
+    if (!res.ok) {
+      const errData = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errData.error || `Erro no Chat (${res.status})`);
+    }
+    return (await res.json()) as ChatReply;
   }
 
   const apiKey = getStoredGeminiApiKey();

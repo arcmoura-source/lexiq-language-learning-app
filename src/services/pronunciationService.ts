@@ -1,7 +1,9 @@
 import { GoogleGenAI } from '@google/genai';
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '../firebase/config';
-import { getStoredGeminiApiKey, isCloudTtsAvailable } from './geminiTtsService';
+import {
+  getStoredGeminiApiKey,
+  isCloudTtsAvailable,
+  LEXI_API_BASE_URL,
+} from './geminiTtsService';
 
 export interface PronunciationEvaluation {
   score: number;
@@ -33,13 +35,17 @@ export async function evaluateFrenchPronunciation(
   const base64Audio = await blobToBase64(audioBlob);
   const mimeType = (audioBlob.type || 'audio/webm').split(';')[0];
 
-  if (isCloudTtsAvailable() && functions) {
-    const callEval = httpsCallable<
-      { audioBase64: string; mimeType: string; targetPhrase: string },
-      PronunciationEvaluation
-    >(functions, 'evaluatePronunciation');
-    const res = await callEval({ audioBase64: base64Audio, mimeType, targetPhrase });
-    return res.data;
+  if (isCloudTtsAvailable()) {
+    const res = await fetch(`${LEXI_API_BASE_URL}/api/pronunciation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64: base64Audio, mimeType, targetPhrase }),
+    });
+    if (!res.ok) {
+      const errData = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errData.error || `Erro na avaliação (${res.status})`);
+    }
+    return (await res.json()) as PronunciationEvaluation;
   }
 
   const apiKey = getStoredGeminiApiKey();

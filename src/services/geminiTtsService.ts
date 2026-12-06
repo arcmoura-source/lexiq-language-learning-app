@@ -1,10 +1,12 @@
 import { GoogleGenAI } from '@google/genai';
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '../firebase/config';
 import type { LanguageCode } from '../types/learning';
 
+export const LEXI_API_BASE_URL =
+  (import.meta.env.VITE_LEXI_API_URL as string | undefined)?.trim() ||
+  'https://lexi-api-sable.vercel.app';
+
 export function isCloudTtsAvailable(): boolean {
-  return false;
+  return Boolean(LEXI_API_BASE_URL);
 }
 
 export interface GeminiVoiceOption {
@@ -146,13 +148,14 @@ export async function fetchGeminiFrenchVoices(
       description?: string;
     }> = [];
 
-    if (useCloud && functions) {
-      const callVoices = httpsCallable<
-        { lang: string },
-        { voices?: typeof rawVoices }
-      >(functions, 'geminiVoices');
-      const res = await callVoices({ lang: targetLang });
-      rawVoices = res.data?.voices ?? [];
+    if (useCloud) {
+      const res = await fetch(
+        `${LEXI_API_BASE_URL}/api/voices?lang=${encodeURIComponent(targetLang)}`
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { voices?: typeof rawVoices };
+        rawVoices = data.voices ?? [];
+      }
     } else {
       const langCodes = targetLang === 'fr-FR' ? ['fr-FR', 'fr-CA'] : [targetLang];
       const params = new URLSearchParams();
@@ -258,19 +261,24 @@ async function getOrCreateAudioUrl(
     let audioBase64: string | undefined;
     let mimeType = 'audio/wav';
 
-    if (isCloudTtsAvailable() && functions) {
-      const callTts = httpsCallable<
-        { text: string; voiceId: string; lang: string; slowMode: boolean },
-        { audioBase64: string; mimeType: string }
-      >(functions, 'geminiTts');
-      const res = await callTts({
-        text: trimmed,
-        voiceId: voiceId || 'Kore',
-        lang,
-        slowMode,
+    if (isCloudTtsAvailable()) {
+      const res = await fetch(`${LEXI_API_BASE_URL}/api/tts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: trimmed,
+          voiceId: voiceId || 'Kore',
+          lang,
+          slowMode,
+        }),
       });
-      audioBase64 = res.data.audioBase64;
-      mimeType = res.data.mimeType || mimeType;
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData.error || `Erro TTS (${res.status})`);
+      }
+      const data = (await res.json()) as { audioBase64: string; mimeType?: string };
+      audioBase64 = data.audioBase64;
+      mimeType = data.mimeType || mimeType;
     } else {
       const client = createClient(apiKey.trim());
       const styleInstruction = slowMode
