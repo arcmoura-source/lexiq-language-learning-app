@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { httpsCallable } from 'firebase/functions';
-import { functions, isFirebaseConfigured } from '../firebase/config';
+import { functions } from '../firebase/config';
 import type { LanguageCode } from '../types/learning';
 
 export function isCloudTtsAvailable(): boolean {
