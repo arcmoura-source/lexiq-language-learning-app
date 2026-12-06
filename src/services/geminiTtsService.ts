@@ -1,5 +1,11 @@
 import { GoogleGenAI } from '@google/genai';
+import { httpsCallable } from 'firebase/functions';
+import { functions, isFirebaseConfigured } from '../firebase/config';
 import type { LanguageCode } from '../types/learning';
+
+export function isCloudTtsAvailable(): boolean {
+  return Boolean(functions && isFirebaseConfigured);
+}
 
 export interface GeminiVoiceOption {
   id: string;
@@ -121,7 +127,8 @@ export async function fetchGeminiFrenchVoices(
   apiKey: string,
   targetLang: LanguageCode = 'fr-FR'
 ): Promise<GeminiVoiceOption[]> {
-  if (!apiKey.trim()) {
+  const useCloud = isCloudTtsAvailable();
+  if (!useCloud && !apiKey.trim()) {
     return PREBUILT_GEMINI_VOICES;
   }
 
@@ -129,51 +136,62 @@ export async function fetchGeminiFrenchVoices(
   const seenIds = new Set<string>();
 
   try {
-    const langCodes = targetLang === 'fr-FR' ? ['fr-FR', 'fr-CA'] : [targetLang];
-    const params = new URLSearchParams();
-    for (const code of langCodes) {
-      params.append('language_code', code);
+    let rawVoices: Array<{
+      id?: string;
+      name?: string;
+      display_name?: string;
+      type?: string;
+      language_codes?: string[];
+      language_code?: string;
+      description?: string;
+    }> = [];
+
+    if (useCloud && functions) {
+      const callVoices = httpsCallable<
+        { lang: string },
+        { voices?: typeof rawVoices }
+      >(functions, 'geminiVoices');
+      const res = await callVoices({ lang: targetLang });
+      rawVoices = res.data?.voices ?? [];
+    } else {
+      const langCodes = targetLang === 'fr-FR' ? ['fr-FR', 'fr-CA'] : [targetLang];
+      const params = new URLSearchParams();
+      for (const code of langCodes) {
+        params.append('language_code', code);
+      }
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/voices?${params.toString()}`,
+        {
+          headers: {
+            'x-goog-api-key': apiKey.trim(),
+          },
+        }
+      );
+
+      if (res.ok) {
+        const data = (await res.json()) as { voices?: typeof rawVoices };
+        rawVoices = data.voices ?? [];
+      }
     }
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/voices?${params.toString()}`,
-      {
-        headers: {
-          'x-goog-api-key': apiKey.trim(),
-        },
-      }
-    );
+    for (const v of rawVoices) {
+      const id = v.id || v.name;
+      if (!id || seenIds.has(id)) continue;
+      seenIds.add(id);
 
-    if (res.ok) {
-      const data = (await res.json()) as {
-        voices?: Array<{
-          id?: string;
-          name?: string;
-          display_name?: string;
-          type?: string;
-          language_codes?: string[];
-          language_code?: string;
-          description?: string;
-        }>;
-      };
-
-      for (const v of data.voices ?? []) {
-        const id = v.id || v.name;
-        if (!id || seenIds.has(id)) continue;
-        seenIds.add(id);
-
-        const isCustom = v.type === 'prompted' || v.type === 'replicated';
-        results.push({
-          id,
-          name: v.display_name || v.name || id,
-          category: isCustom ? 'custom' : 'french-library',
-          lang: v.language_code || v.language_codes?.[0] || targetLang,
-          description: v.description || (isCustom ? 'Voz da tua conta AI Studio' : 'Voz nativa francesa'),
-        });
-      }
+      const isCustom = v.type === 'prompted' || v.type === 'replicated';
+      results.push({
+        id,
+        name: v.display_name || v.name || id,
+        category: isCustom ? 'custom' : 'french-library',
+        lang: v.language_code || v.language_codes?.[0] || targetLang,
+        description:
+          v.description || (isCustom ? 'Voz da tua conta AI Studio' : 'Voz nativa francesa'),
+      });
     }
   } catch {
-    // Se a listagem da Voices API não estiver disponível para esta chave, mantemos as vozes prebuilt
+    // Se a listagem da Voices API não estiver disponível, mantemos as vozes prebuilt
   }
 
   for (const prebuilt of PREBUILT_GEMINI_VOICES) {
@@ -237,59 +255,77 @@ async function getOrCreateAudioUrl(
       return url;
     }
 
-    const client = createClient(apiKey.trim());
-    const styleInstruction = slowMode
-      ? 'Native Parisian French language teacher speaking slowly, clearly, and distinctly in authentic French (fr-FR), with accurate French liaisons and nasal vowels, no English accent'
-      : 'Native Parisian French speaker speaking naturally and clearly in authentic French (fr-FR), with accurate French pronunciation, liaisons, and intonation, no English accent';
+    let audioBase64: string | undefined;
+    let mimeType = 'audio/wav';
 
-    const interaction = await client.interactions.create({
-      model: GEMINI_TTS_MODEL,
-      input: [
-        {
-          type: 'user_input',
-          content: [
+    if (isCloudTtsAvailable() && functions) {
+      const callTts = httpsCallable<
+        { text: string; voiceId: string; lang: string; slowMode: boolean },
+        { audioBase64: string; mimeType: string }
+      >(functions, 'geminiTts');
+      const res = await callTts({
+        text: trimmed,
+        voiceId: voiceId || 'Kore',
+        lang,
+        slowMode,
+      });
+      audioBase64 = res.data.audioBase64;
+      mimeType = res.data.mimeType || mimeType;
+    } else {
+      const client = createClient(apiKey.trim());
+      const styleInstruction = slowMode
+        ? 'Native Parisian French language teacher speaking slowly, clearly, and distinctly in authentic French (fr-FR), with accurate French liaisons and nasal vowels, no English accent'
+        : 'Native Parisian French speaker speaking naturally and clearly in authentic French (fr-FR), with accurate French pronunciation, liaisons, and intonation, no English accent';
+
+      const interaction = await client.interactions.create({
+        model: GEMINI_TTS_MODEL,
+        input: [
+          {
+            type: 'user_input',
+            content: [
+              {
+                type: 'text',
+                text: trimmed,
+                annotations: [
+                  {
+                    type: 'speech_metadata',
+                    style: styleInstruction,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        response_format: { type: 'audio' },
+        generation_config: {
+          speech_config: [
             {
-              type: 'text',
-              text: trimmed,
-              annotations: [
-                {
-                  type: 'speech_metadata',
-                  style: styleInstruction,
-                },
-              ],
+              voice: voiceId || 'Kore',
+              language: lang,
             },
           ],
         },
-      ],
-      response_format: { type: 'audio' },
-      generation_config: {
-        speech_config: [
-          {
-            voice: voiceId || 'Kore',
-            language: lang,
-          },
-        ],
-      },
-    } as Parameters<typeof client.interactions.create>[0]);
+      } as Parameters<typeof client.interactions.create>[0]);
 
-    const outputAudio = interaction as unknown as {
-      output_audio?: { data?: string; mime_type?: string };
-      steps?: Array<{
-        type?: string;
-        content?: Array<{ type?: string; data?: string; mime_type?: string }>;
-      }>;
-    };
+      const outputAudio = interaction as unknown as {
+        output_audio?: { data?: string; mime_type?: string };
+        steps?: Array<{
+          type?: string;
+          content?: Array<{ type?: string; data?: string; mime_type?: string }>;
+        }>;
+      };
 
-    let audioBase64 = outputAudio.output_audio?.data;
-    let mimeType = outputAudio.output_audio?.mime_type || 'audio/wav';
+      audioBase64 = outputAudio.output_audio?.data;
+      mimeType = outputAudio.output_audio?.mime_type || mimeType;
 
-    if (!audioBase64 && Array.isArray(outputAudio.steps)) {
-      for (const step of outputAudio.steps) {
-        if (step.type === 'model_output' && Array.isArray(step.content)) {
-          for (const part of step.content) {
-            if (part.type === 'audio' && part.data) {
-              audioBase64 = part.data;
-              mimeType = part.mime_type || mimeType;
+      if (!audioBase64 && Array.isArray(outputAudio.steps)) {
+        for (const step of outputAudio.steps) {
+          if (step.type === 'model_output' && Array.isArray(step.content)) {
+            for (const part of step.content) {
+              if (part.type === 'audio' && part.data) {
+                audioBase64 = part.data;
+                mimeType = part.mime_type || mimeType;
+              }
             }
           }
         }
@@ -323,7 +359,7 @@ export async function prefetchGeminiTts(
   options: { apiKey: string; voiceId: string; lang?: LanguageCode }
 ): Promise<void> {
   const apiKey = options.apiKey.trim();
-  if (!apiKey) return;
+  if (!isCloudTtsAvailable() && !apiKey) return;
 
   const lang = options.lang ?? 'fr-FR';
   const unique = Array.from(new Set(texts.map((t) => t.trim()).filter(Boolean)));

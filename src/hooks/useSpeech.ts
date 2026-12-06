@@ -3,6 +3,7 @@ import {
   fetchGeminiFrenchVoices,
   getStoredGeminiApiKey,
   hasEnvGeminiApiKey,
+  isCloudTtsAvailable,
   PREBUILT_GEMINI_VOICES,
   prefetchGeminiTts,
   saveLocalGeminiApiKey,
@@ -78,7 +79,7 @@ export function useSpeech({
   const refreshGeminiVoices = useCallback(
     async (keyOverride?: string) => {
       const key = (keyOverride ?? geminiApiKey).trim();
-      if (!key) {
+      if (!isCloudTtsAvailable() && !key) {
         setGeminiVoices(PREBUILT_GEMINI_VOICES);
         return;
       }
@@ -99,7 +100,7 @@ export function useSpeech({
   );
 
   useEffect(() => {
-    if (geminiApiKey) {
+    if (isCloudTtsAvailable() || geminiApiKey) {
       void refreshGeminiVoices(geminiApiKey);
     }
   }, [geminiApiKey, refreshGeminiVoices]);
@@ -138,7 +139,7 @@ export function useSpeech({
       stopSpeaking();
       stopGeminiAudio();
 
-      if (geminiApiKey.trim() && (engine === 'gemini' || true)) {
+      if ((isCloudTtsAvailable() || geminiApiKey.trim()) && (engine === 'gemini' || true)) {
         setIsGenerating(true);
         setSpeakingText(text);
         const slowMode = customRate !== undefined && customRate <= 0.75;
@@ -174,7 +175,7 @@ export function useSpeech({
 
   const prefetch = useCallback(
     (texts: string[]) => {
-      if (!geminiApiKey.trim() || texts.length === 0) return;
+      if ((!isCloudTtsAvailable() && !geminiApiKey.trim()) || texts.length === 0) return;
       void prefetchGeminiTts(texts, {
         apiKey: geminiApiKey,
         voiceId: selectedGeminiVoice,
@@ -185,7 +186,7 @@ export function useSpeech({
   );
 
   return {
-    supported: browserSupported || Boolean(geminiApiKey),
+    supported: browserSupported || isCloudTtsAvailable() || Boolean(geminiApiKey),
     browserSupported,
     engine,
     setEngine,

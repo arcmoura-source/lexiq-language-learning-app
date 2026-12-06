@@ -1,5 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
-import { getStoredGeminiApiKey } from './geminiTtsService';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../firebase/config';
+import { getStoredGeminiApiKey, isCloudTtsAvailable } from './geminiTtsService';
 
 export interface PronunciationEvaluation {
   score: number;
@@ -28,15 +30,24 @@ export async function evaluateFrenchPronunciation(
   audioBlob: Blob,
   targetPhrase: string
 ): Promise<PronunciationEvaluation> {
+  const base64Audio = await blobToBase64(audioBlob);
+  const mimeType = (audioBlob.type || 'audio/webm').split(';')[0];
+
+  if (isCloudTtsAvailable() && functions) {
+    const callEval = httpsCallable<
+      { audioBase64: string; mimeType: string; targetPhrase: string },
+      PronunciationEvaluation
+    >(functions, 'evaluatePronunciation');
+    const res = await callEval({ audioBase64: base64Audio, mimeType, targetPhrase });
+    return res.data;
+  }
+
   const apiKey = getStoredGeminiApiKey();
   if (!apiKey) {
     throw new Error(
       'API key do Google AI Studio não encontrada para avaliar a pronúncia.'
     );
   }
-
-  const base64Audio = await blobToBase64(audioBlob);
-  const mimeType = (audioBlob.type || 'audio/webm').split(';')[0];
 
   const ai = new GoogleGenAI({ apiKey });
 

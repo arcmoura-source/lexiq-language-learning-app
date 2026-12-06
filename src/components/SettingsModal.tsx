@@ -12,7 +12,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import type { GeminiVoiceOption } from '../services/geminiTtsService';
+import { isCloudTtsAvailable, type GeminiVoiceOption } from '../services/geminiTtsService';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -204,7 +204,7 @@ export function SettingsModal({
             </div>
           </div>
 
-          {!isEnvKey && (
+          {!isEnvKey && !isCloudTtsAvailable() && (
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">

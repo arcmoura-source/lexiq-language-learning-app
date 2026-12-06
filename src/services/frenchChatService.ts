@@ -1,5 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
-import { getStoredGeminiApiKey } from './geminiTtsService';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../firebase/config';
+import { getStoredGeminiApiKey, isCloudTtsAvailable } from './geminiTtsService';
 
 export interface ChatMessage {
   id: string;
@@ -23,6 +25,26 @@ export async function sendFrenchChatMessage(
   userMessage: string,
   currentModuleTitle?: string
 ): Promise<ChatReply> {
+  if (isCloudTtsAvailable() && functions) {
+    const callChat = httpsCallable<
+      {
+        history: Array<{ role: 'user' | 'assistant'; frenchText: string }>;
+        userMessage: string;
+        currentModuleTitle?: string;
+      },
+      ChatReply
+    >(functions, 'frenchChat');
+    const res = await callChat({
+      history: history.slice(-10).map((m) => ({
+        role: m.role,
+        frenchText: m.frenchText,
+      })),
+      userMessage,
+      currentModuleTitle,
+    });
+    return res.data;
+  }
+
   const apiKey = getStoredGeminiApiKey();
   if (!apiKey) {
     throw new Error(
