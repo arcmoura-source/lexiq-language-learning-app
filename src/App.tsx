@@ -661,6 +661,7 @@ export function App() {
                 currentModuleTitle={currentStep.module.title}
                 onSpeak={speech.speak}
                 onPrefetch={speech.prefetch}
+                onOpenSettings={() => setIsSettingsOpen(true)}
                 speakingText={speech.speakingText}
               />
             )}
@@ -672,6 +673,9 @@ export function App() {
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        geminiApiKey={speech.geminiApiKey}
+        isEnvKey={speech.isEnvKey}
+        onSaveGeminiApiKey={speech.setGeminiApiKey}
         geminiVoices={speech.geminiVoices}
         selectedGeminiVoice={speech.selectedGeminiVoice}
         onSelectGeminiVoice={handleSelectGeminiVoice}

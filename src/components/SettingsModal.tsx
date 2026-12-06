@@ -1,9 +1,25 @@
-import { Gauge, Loader2, Play, RefreshCw, Settings, Sparkles, Volume2, X } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Check,
+  Gauge,
+  KeyRound,
+  Loader2,
+  Play,
+  RefreshCw,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Volume2,
+  X,
+} from 'lucide-react';
 import type { GeminiVoiceOption } from '../services/geminiTtsService';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  geminiApiKey: string;
+  isEnvKey: boolean;
+  onSaveGeminiApiKey: (key: string) => void;
   geminiVoices: GeminiVoiceOption[];
   selectedGeminiVoice: string;
   onSelectGeminiVoice: (voiceId: string) => void;
@@ -20,6 +36,9 @@ interface SettingsModalProps {
 export function SettingsModal({
   isOpen,
   onClose,
+  geminiApiKey,
+  isEnvKey,
+  onSaveGeminiApiKey,
   geminiVoices,
   selectedGeminiVoice,
   onSelectGeminiVoice,
@@ -32,7 +51,19 @@ export function SettingsModal({
   isGenerating,
   errorMessage,
 }: SettingsModalProps) {
+  const [keyInput, setKeyInput] = useState(geminiApiKey);
+  const [showKeyForm, setShowKeyForm] = useState(!geminiApiKey && !isEnvKey);
+  const [savedNotice, setSavedNotice] = useState(false);
+
   if (!isOpen) return null;
+
+  const handleSaveKey = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSaveGeminiApiKey(keyInput);
+    setSavedNotice(true);
+    setShowKeyForm(false);
+    setTimeout(() => setSavedNotice(false), 2500);
+  };
 
   const frenchLibraryVoices = geminiVoices.filter((v) => v.category === 'french-library');
   const customAccountVoices = geminiVoices.filter((v) => v.category === 'custom');
@@ -172,6 +203,62 @@ export function SettingsModal({
               </button>
             </div>
           </div>
+
+          {!isEnvKey && (
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  {geminiApiKey ? (
+                    <>
+                      <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                      <span>
+                        Chave Google AI Studio:{' '}
+                        <span className="text-emerald-700">
+                          {savedNotice ? 'Guardada!' : 'Ativa neste dispositivo'}
+                        </span>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <KeyRound className="h-4 w-4 text-amber-600" />
+                      <span className="text-amber-800">
+                        Chave Google AI Studio em falta neste dispositivo
+                      </span>
+                    </>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKeyInput(geminiApiKey);
+                    setShowKeyForm((v) => !v);
+                  }}
+                  className="text-xs font-semibold text-blue-700 hover:underline"
+                >
+                  {showKeyForm ? 'Fechar' : geminiApiKey ? 'Alterar' : 'Configurar'}
+                </button>
+              </div>
+
+              {showKeyForm && (
+                <form onSubmit={handleSaveKey} className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="password"
+                    value={keyInput}
+                    onChange={(e) => setKeyInput(e.target.value)}
+                    placeholder="Cola a tua chave API (AIza...)"
+                    className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-800"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Guardar
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="mt-6 flex justify-end">

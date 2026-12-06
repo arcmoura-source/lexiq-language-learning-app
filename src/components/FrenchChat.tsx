@@ -15,6 +15,7 @@ interface FrenchChatProps {
   currentModuleTitle?: string;
   onSpeak: (text: string, customRate?: number) => void;
   onPrefetch?: (texts: string[]) => void;
+  onOpenSettings?: () => void;
   speakingText: string | null;
 }
 
@@ -39,6 +40,7 @@ export function FrenchChat({
   currentModuleTitle,
   onSpeak,
   onPrefetch,
+  onOpenSettings,
   speakingText,
 }: FrenchChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_MESSAGE]);
@@ -232,8 +234,17 @@ export function FrenchChat({
         )}
 
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
-            {error}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            <span>{error}</span>
+            {onOpenSettings && error.toLowerCase().includes('api key') && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="rounded-lg bg-rose-700 px-3 py-1 font-semibold text-white transition hover:bg-rose-800"
+              >
+                Abrir Definições
+              </button>
+            )}
           </div>
         )}
 
