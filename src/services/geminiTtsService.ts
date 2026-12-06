@@ -4,7 +4,7 @@ import { functions, isFirebaseConfigured } from '../firebase/config';
 import type { LanguageCode } from '../types/learning';
 
 export function isCloudTtsAvailable(): boolean {
-  return Boolean(functions && isFirebaseConfigured);
+  return false;
 }
 
 export interface GeminiVoiceOption {
