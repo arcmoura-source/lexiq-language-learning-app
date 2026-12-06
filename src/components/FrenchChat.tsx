@@ -111,7 +111,7 @@ export function FrenchChat({
           </div>
           <div>
             <h2 className="font-display text-lg font-bold text-slate-900">
-              Conversação em Francês com IA
+              Conversa em Francês com IA
             </h2>
             <p className="text-xs text-slate-500">
               Pratica livremente em francês — o Lexi responde, corrige com gentileza e lê em voz alta.

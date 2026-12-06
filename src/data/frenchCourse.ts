@@ -759,7 +759,7 @@ export const FRENCH_COURSE: LanguageCourse = {
       id: 'mod-4',
       order: 4,
       cefrLevel: 'A2',
-      title: 'Rotina Diária & Conversação',
+      title: 'Rotina Diária & Conversa',
       description: 'Falar sobre o teu dia, horas, trabalho e planos para o fim de semana.',
       accentColor: 'emerald',
       lessons: [
@@ -1091,7 +1091,7 @@ export const AVAILABLE_COURSES: LanguageCourse[] = [
     speechLang: 'it-IT',
     flag: '🇮🇹',
     available: false,
-    description: 'Em breve — conversação e cultura italiana.',
+    description: 'Em breve — conversa e cultura italiana.',
     modules: [],
   },
   {
