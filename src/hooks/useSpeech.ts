@@ -4,6 +4,7 @@ import {
   getStoredGeminiApiKey,
   hasEnvGeminiApiKey,
   PREBUILT_GEMINI_VOICES,
+  prefetchGeminiTts,
   saveLocalGeminiApiKey,
   speakWithGeminiTts,
   stopGeminiAudio,
@@ -171,6 +172,18 @@ export function useSpeech({
     [engine, geminiApiKey, lang, rate, selectedGeminiVoice, speakBrowser]
   );
 
+  const prefetch = useCallback(
+    (texts: string[]) => {
+      if (!geminiApiKey.trim() || texts.length === 0) return;
+      void prefetchGeminiTts(texts, {
+        apiKey: geminiApiKey,
+        voiceId: selectedGeminiVoice,
+        lang,
+      });
+    },
+    [geminiApiKey, lang, selectedGeminiVoice]
+  );
+
   return {
     supported: browserSupported || Boolean(geminiApiKey),
     browserSupported,
@@ -194,6 +207,7 @@ export function useSpeech({
     isGenerating,
     errorMessage,
     speak,
+    prefetch,
     stop,
   };
 }

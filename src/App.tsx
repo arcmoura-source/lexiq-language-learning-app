@@ -353,6 +353,7 @@ export function App() {
             module={activeModuleTest}
             test={activeModuleTest.moduleTest}
             onSpeak={speech.speak}
+            onPrefetch={speech.prefetch}
             onCompleteTest={handleCompleteModuleTest}
             onExit={() => setActiveModuleTest(null)}
           />
@@ -363,6 +364,7 @@ export function App() {
             masteredWordIds={progress.masteredWordIds}
             onToggleMastered={handleToggleMastered}
             onSpeak={speech.speak}
+            onPrefetch={speech.prefetch}
             speakingText={speech.speakingText}
             onCompleteLesson={handleCompleteLesson}
             onExit={() => setActiveLesson(null)}
@@ -658,6 +660,7 @@ export function App() {
               <FrenchChat
                 currentModuleTitle={currentStep.module.title}
                 onSpeak={speech.speak}
+                onPrefetch={speech.prefetch}
                 speakingText={speech.speakingText}
               />
             )}

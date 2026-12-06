@@ -22,9 +22,62 @@ export const PREBUILT_GEMINI_VOICES: GeminiVoiceOption[] = [
   { id: 'Puck', name: 'Puck', category: 'prebuilt', description: 'Dinâmica e jovem (masculina)' },
 ];
 
-// Cache em memória de Blob URLs para evitar chamadas repetidas à API para a mesma palavra
+// Cache em memória de Blob URLs + deduplicação de pedidos em curso
 const audioCache = new Map<string, string>();
+const pendingRequests = new Map<string, Promise<string>>();
 let activeAudioElement: HTMLAudioElement | null = null;
+
+const IDB_NAME = 'lexi_audio_cache_v1';
+const IDB_STORE = 'clips';
+
+function openAudioDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function getCachedBlob(cacheKey: string): Promise<Blob | null> {
+  const db = await openAudioDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(cacheKey);
+      req.onsuccess = () => resolve((req.result as Blob | undefined) ?? null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function saveCachedBlob(cacheKey: string, blob: Blob): Promise<void> {
+  const db = await openAudioDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(blob, cacheKey);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
 
 export function getStoredGeminiApiKey(): string {
   const envKey = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim();
@@ -133,14 +186,13 @@ export async function fetchGeminiFrenchVoices(
   return results;
 }
 
-function base64ToBlobUrl(base64: string, mimeType = 'audio/wav'): string {
+function base64ToBlob(base64: string, mimeType = 'audio/wav'): Blob {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  const blob = new Blob([bytes], { type: mimeType });
-  return URL.createObjectURL(blob);
+  return new Blob([bytes], { type: mimeType });
 }
 
 export function stopGeminiAudio(): void {
@@ -162,6 +214,136 @@ export interface GeminiSpeakOptions {
   onError?: (message: string) => void;
 }
 
+async function getOrCreateAudioUrl(
+  trimmed: string,
+  apiKey: string,
+  voiceId: string,
+  lang: LanguageCode,
+  slowMode: boolean
+): Promise<string> {
+  const cacheKey = `${lang}::${voiceId}::${slowMode ? 'slow' : 'normal'}::${trimmed}`;
+
+  const memHit = audioCache.get(cacheKey);
+  if (memHit) return memHit;
+
+  const inflight = pendingRequests.get(cacheKey);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    const idbBlob = await getCachedBlob(cacheKey);
+    if (idbBlob) {
+      const url = URL.createObjectURL(idbBlob);
+      audioCache.set(cacheKey, url);
+      return url;
+    }
+
+    const client = createClient(apiKey.trim());
+    const styleInstruction = slowMode
+      ? 'Native Parisian French language teacher speaking slowly, clearly, and distinctly in authentic French (fr-FR), with accurate French liaisons and nasal vowels, no English accent'
+      : 'Native Parisian French speaker speaking naturally and clearly in authentic French (fr-FR), with accurate French pronunciation, liaisons, and intonation, no English accent';
+
+    const interaction = await client.interactions.create({
+      model: GEMINI_TTS_MODEL,
+      input: [
+        {
+          type: 'user_input',
+          content: [
+            {
+              type: 'text',
+              text: trimmed,
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style: styleInstruction,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      response_format: { type: 'audio' },
+      generation_config: {
+        speech_config: [
+          {
+            voice: voiceId || 'Kore',
+            language: lang,
+          },
+        ],
+      },
+    } as Parameters<typeof client.interactions.create>[0]);
+
+    const outputAudio = interaction as unknown as {
+      output_audio?: { data?: string; mime_type?: string };
+      steps?: Array<{
+        type?: string;
+        content?: Array<{ type?: string; data?: string; mime_type?: string }>;
+      }>;
+    };
+
+    let audioBase64 = outputAudio.output_audio?.data;
+    let mimeType = outputAudio.output_audio?.mime_type || 'audio/wav';
+
+    if (!audioBase64 && Array.isArray(outputAudio.steps)) {
+      for (const step of outputAudio.steps) {
+        if (step.type === 'model_output' && Array.isArray(step.content)) {
+          for (const part of step.content) {
+            if (part.type === 'audio' && part.data) {
+              audioBase64 = part.data;
+              mimeType = part.mime_type || mimeType;
+            }
+          }
+        }
+      }
+    }
+
+    if (!audioBase64) {
+      throw new Error('O modelo Gemini TTS não devolveu dados de áudio.');
+    }
+
+    const blob = base64ToBlob(audioBase64, mimeType);
+    const blobUrl = URL.createObjectURL(blob);
+    audioCache.set(cacheKey, blobUrl);
+    void saveCachedBlob(cacheKey, blob);
+    return blobUrl;
+  })();
+
+  pendingRequests.set(cacheKey, task);
+  try {
+    return await task;
+  } finally {
+    pendingRequests.delete(cacheKey);
+  }
+}
+
+/**
+ * Pré-carrega em segundo plano uma lista de palavras/frases para reprodução instantânea.
+ */
+export async function prefetchGeminiTts(
+  texts: string[],
+  options: { apiKey: string; voiceId: string; lang?: LanguageCode }
+): Promise<void> {
+  const apiKey = options.apiKey.trim();
+  if (!apiKey) return;
+
+  const lang = options.lang ?? 'fr-FR';
+  const unique = Array.from(new Set(texts.map((t) => t.trim()).filter(Boolean)));
+  const concurrency = 2;
+  let index = 0;
+
+  async function worker() {
+    while (index < unique.length) {
+      const current = unique[index++];
+      try {
+        await getOrCreateAudioUrl(current, apiKey, options.voiceId, lang, false);
+      } catch {
+        // Ignorar erros silenciosamente no pré-carregamento
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, unique.length) }, worker));
+}
+
 /**
  * Gera e reproduz áudio em francês nativo autêntico via Gemini TTS (`gemini-3.8-flash-tts`),
  * forçando `language: 'fr-FR'` no `speech_config` e estilo explícito de pronúncia francesa nativa.
@@ -177,78 +359,15 @@ export async function speakWithGeminiTts(
 
   const lang = options.lang ?? 'fr-FR';
   const slowMode = options.slowMode ?? (options.rate !== undefined && options.rate <= 0.75);
-  const cacheKey = `${lang}::${options.voiceId}::${slowMode ? 'slow' : 'normal'}::${trimmed}`;
 
   try {
-    let blobUrl = audioCache.get(cacheKey);
-
-    if (!blobUrl) {
-      const client = createClient(options.apiKey.trim());
-      const styleInstruction = slowMode
-        ? 'Native Parisian French language teacher speaking slowly, clearly, and distinctly in authentic French (fr-FR), with accurate French liaisons and nasal vowels, no English accent'
-        : 'Native Parisian French speaker speaking naturally and clearly in authentic French (fr-FR), with accurate French pronunciation, liaisons, and intonation, no English accent';
-
-      const interaction = await client.interactions.create({
-        model: GEMINI_TTS_MODEL,
-        input: [
-          {
-            type: 'user_input',
-            content: [
-              {
-                type: 'text',
-                text: trimmed,
-                annotations: [
-                  {
-                    type: 'speech_metadata',
-                    style: styleInstruction,
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-        response_format: { type: 'audio' },
-        generation_config: {
-          speech_config: [
-            {
-              voice: options.voiceId || 'Kore',
-              language: lang,
-            },
-          ],
-        },
-      } as Parameters<typeof client.interactions.create>[0]);
-
-      const outputAudio = (interaction as unknown as {
-        output_audio?: { data?: string; mime_type?: string };
-        steps?: Array<{
-          type?: string;
-          content?: Array<{ type?: string; data?: string; mime_type?: string }>;
-        }>;
-      });
-
-      let audioBase64 = outputAudio.output_audio?.data;
-      let mimeType = outputAudio.output_audio?.mime_type || 'audio/wav';
-
-      if (!audioBase64 && Array.isArray(outputAudio.steps)) {
-        for (const step of outputAudio.steps) {
-          if (step.type === 'model_output' && Array.isArray(step.content)) {
-            for (const part of step.content) {
-              if (part.type === 'audio' && part.data) {
-                audioBase64 = part.data;
-                mimeType = part.mime_type || mimeType;
-              }
-            }
-          }
-        }
-      }
-
-      if (!audioBase64) {
-        throw new Error('O modelo Gemini TTS não devolveu dados de áudio.');
-      }
-
-      blobUrl = base64ToBlobUrl(audioBase64, mimeType);
-      audioCache.set(cacheKey, blobUrl);
-    }
+    const blobUrl = await getOrCreateAudioUrl(
+      trimmed,
+      options.apiKey,
+      options.voiceId,
+      lang,
+      slowMode
+    );
 
     const audio = new Audio(blobUrl);
     if (options.rate && !slowMode) {

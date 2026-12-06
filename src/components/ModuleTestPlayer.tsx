@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,6 +17,7 @@ interface ModuleTestPlayerProps {
   module: CourseModule;
   test: ModuleTest;
   onSpeak: (text: string, customRate?: number) => void;
+  onPrefetch?: (texts: string[]) => void;
   onCompleteTest: (testId: string, scorePercent: number, xpEarned: number) => void;
   onExit: () => void;
 }
@@ -25,10 +26,19 @@ export function ModuleTestPlayer({
   module,
   test,
   onSpeak,
+  onPrefetch,
   onCompleteTest,
   onExit,
 }: ModuleTestPlayerProps) {
   const [questionIdx, setQuestionIdx] = useState(0);
+
+  useEffect(() => {
+    if (!onPrefetch) return;
+    const audios = test.questions
+      .map((q) => q.audioText)
+      .filter((t): t is string => Boolean(t));
+    onPrefetch(audios);
+  }, [test, onPrefetch]);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [hasChecked, setHasChecked] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);

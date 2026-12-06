@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,6 +19,7 @@ interface LessonPlayerProps {
   masteredWordIds: string[];
   onToggleMastered: (wordId: string) => void;
   onSpeak: (text: string, customRate?: number) => void;
+  onPrefetch?: (texts: string[]) => void;
   speakingText: string | null;
   onCompleteLesson: (lessonId: string, xpEarned: number) => void;
   onExit: () => void;
@@ -32,11 +33,21 @@ export function LessonPlayer({
   masteredWordIds,
   onToggleMastered,
   onSpeak,
+  onPrefetch,
   speakingText,
   onCompleteLesson,
   onExit,
 }: LessonPlayerProps) {
   const [stage, setStage] = useState<Stage>('vocab');
+
+  useEffect(() => {
+    if (!onPrefetch) return;
+    const words = lesson.vocabulary.map((v) => v.word);
+    const exerciseAudios = lesson.exercises
+      .map((e) => e.audioText)
+      .filter((t): t is string => Boolean(t));
+    onPrefetch([...words, ...exerciseAudios]);
+  }, [lesson, onPrefetch]);
   const [exerciseIdx, setExerciseIdx] = useState(0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [hasChecked, setHasChecked] = useState(false);

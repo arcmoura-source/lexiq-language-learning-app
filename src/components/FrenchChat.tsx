@@ -14,6 +14,7 @@ import { sendFrenchChatMessage, type ChatMessage } from '../services/frenchChatS
 interface FrenchChatProps {
   currentModuleTitle?: string;
   onSpeak: (text: string, customRate?: number) => void;
+  onPrefetch?: (texts: string[]) => void;
   speakingText: string | null;
 }
 
@@ -37,6 +38,7 @@ const QUICK_PROMPTS = [
 export function FrenchChat({
   currentModuleTitle,
   onSpeak,
+  onPrefetch,
   speakingText,
 }: FrenchChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_MESSAGE]);
@@ -77,6 +79,7 @@ export function FrenchChat({
         createdAt: Date.now(),
       };
       setMessages((prev) => [...prev, assistantMsg]);
+      onPrefetch?.([reply.frenchReply]);
     } catch (err) {
       setError(
         err instanceof Error
