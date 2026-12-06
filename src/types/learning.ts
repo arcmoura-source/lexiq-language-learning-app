@@ -19,14 +19,16 @@ export interface GrammarTip {
   }>;
 }
 
-export type ExerciseType = 'multiple-choice' | 'listening' | 'fill-blank';
+export type ExerciseType = 'multiple-choice' | 'listening' | 'fill-blank' | 'speaking';
 
 export interface Exercise {
   id: string;
   type: ExerciseType;
   prompt: string;
-  /** Texto em francês a ser lido em voz alta (para exercícios de audição ou apoio) */
+  /** Texto em francês a ser lido em voz alta (para exercícios de audição, fala ou apoio) */
   audioText?: string;
+  /** Guia fonético opcional para exercícios de fala */
+  phoneticHint?: string;
   options: string[];
   correctAnswer: string;
   explanation: string;
