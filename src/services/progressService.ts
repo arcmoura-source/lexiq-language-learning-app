@@ -1,6 +1,7 @@
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from '../firebase/config';
 import type { UserProgress } from '../types/learning';
+import { getStoredGeminiApiKey, saveLocalGeminiApiKey } from './geminiTtsService';
 
 const LOCAL_STORAGE_KEY = 'linguaflow_progress_fr_v1';
 
@@ -27,9 +28,11 @@ export function loadLocalProgress(): UserProgress {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_PROGRESS };
     const parsed = JSON.parse(raw) as Partial<UserProgress>;
+    const localKey = getStoredGeminiApiKey();
     return {
       ...DEFAULT_PROGRESS,
       ...parsed,
+      geminiApiKey: parsed.geminiApiKey || localKey || undefined,
       completedLessonIds: Array.isArray(parsed.completedLessonIds)
         ? parsed.completedLessonIds
         : [],
@@ -79,9 +82,14 @@ export async function loadUserProgress(uid?: string | null): Promise<UserProgres
     }
 
     const data = snap.data() as Partial<UserProgress>;
+    const syncedKey = data.geminiApiKey || local.geminiApiKey || getStoredGeminiApiKey() || undefined;
+    if (syncedKey) {
+      saveLocalGeminiApiKey(syncedKey);
+    }
     const merged: UserProgress = {
       ...DEFAULT_PROGRESS,
       ...data,
+      geminiApiKey: syncedKey,
       completedLessonIds: Array.from(
         new Set([...(data.completedLessonIds ?? []), ...local.completedLessonIds])
       ),
@@ -99,6 +107,16 @@ export async function loadUserProgress(uid?: string | null): Promise<UserProgres
       streakDays: Math.max(data.streakDays ?? 1, local.streakDays),
     };
     saveLocalProgress(merged);
+    if (!data.geminiApiKey && syncedKey) {
+      await setDoc(
+        userRef,
+        {
+          geminiApiKey: syncedKey,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
     return merged;
   } catch {
     return local;

@@ -78,6 +78,7 @@ export function App() {
       speech.setEngine(loaded.voiceEngine);
       if (loaded.preferredVoiceURI) speech.setSelectedVoiceURI(loaded.preferredVoiceURI);
       if (loaded.preferredGeminiVoice) speech.setSelectedGeminiVoice(loaded.preferredGeminiVoice);
+      if (loaded.geminiApiKey) speech.setGeminiApiKey(loaded.geminiApiKey);
       speech.setRate(loaded.speechRate);
     };
 
@@ -162,6 +163,14 @@ export function App() {
           : [...prev.masteredWordIds, wordId],
       };
     });
+  };
+
+  const handleSaveGeminiApiKey = (newKey: string) => {
+    speech.setGeminiApiKey(newKey);
+    persistProgress((prev) => ({
+      ...prev,
+      geminiApiKey: newKey.trim() || undefined,
+    }));
   };
 
   const handleSelectGeminiVoice = (voiceId: string) => {
@@ -675,7 +684,7 @@ export function App() {
         onClose={() => setIsSettingsOpen(false)}
         geminiApiKey={speech.geminiApiKey}
         isEnvKey={speech.isEnvKey}
-        onSaveGeminiApiKey={speech.setGeminiApiKey}
+        onSaveGeminiApiKey={handleSaveGeminiApiKey}
         geminiVoices={speech.geminiVoices}
         selectedGeminiVoice={speech.selectedGeminiVoice}
         onSelectGeminiVoice={handleSelectGeminiVoice}

@@ -92,4 +92,5 @@ export interface UserProgress {
   preferredVoiceURI: string | null;
   preferredGeminiVoice: string;
   speechRate: number;
+  geminiApiKey?: string;
 }
