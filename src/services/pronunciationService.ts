@@ -13,7 +13,7 @@ export interface PronunciationEvaluation {
   tip: string;
 }
 
-const EVAL_MODEL = 'gemini-2.5-flash';
+const EVAL_MODEL = 'gemini-3.5-flash-lite';
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {

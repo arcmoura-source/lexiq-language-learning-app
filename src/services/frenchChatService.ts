@@ -20,7 +20,7 @@ export interface ChatReply {
   feedback: string | null;
 }
 
-const CHAT_MODEL = 'gemini-2.5-flash';
+const CHAT_MODEL = 'gemini-3.5-flash-lite';
 
 export async function sendFrenchChatMessage(
   history: ChatMessage[],
