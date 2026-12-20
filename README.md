@@ -6,6 +6,18 @@
 
 ---
 
+## Screenshots
+
+| Home & Learning Path | Lesson Player (Vocabulary & Audio) |
+| :---: | :---: |
+| ![Home & Learning Path](docs/screenshots/home.png) | ![Lesson Player](docs/screenshots/lesson.png) |
+
+| Vocabulary & Flashcard Trainer | French AI Conversation Tutor |
+| :---: | :---: |
+| ![Vocabulary Library](docs/screenshots/vocabulary.png) | ![French AI Chat](docs/screenshots/chat.png) |
+
+---
+
 ## Key Features
 
 - **Structured Learning Path (A1 → A2):** 4 progressive modules (*Greetings & Basics*, *Café & Restaurant*, *City & Directions*, *Daily Routine & Plans*), each containing 3-stage lessons (**Vocabulary & Audio**, **Grammar Tip**, **Interactive Practice**).
